@@ -38,6 +38,14 @@ export interface TimesheetTotals {
   returnKm: string;
 }
 
+/** Abrechnungstakt des Innendiensts: Zeiten im Bericht werden auf volle Viertelstunden aufgerundet. */
+export const BILLING_INCREMENT_MINUTES = 15;
+
+/** Rundet Minuten auf die nächste Viertelstunde auf, z.B. 5 -> 15, 65 -> 75, 60 -> 60, 0 -> 0. */
+export function roundUpToQuarterHour(minutes: number): number {
+  return Math.ceil(minutes / BILLING_INCREMENT_MINUTES) * BILLING_INCREMENT_MINUTES;
+}
+
 /** Minuten als Dezimalstunden mit Komma, z.B. 450 -> "7,50". */
 export function formatDecimalHours(minutes: number): string {
   return (minutes / 60).toFixed(2).replace('.', ',');
@@ -66,6 +74,11 @@ function overlapMinutes(aStart: string, aEnd: string, bStart: string, bEnd: stri
  * - Pause: Pausen-Einträge des Tages (`breaks`, haben keine reportId), soweit
  *   sie zwischen von und bis liegen.
  * - Ü-Std.: Fahrzeit + Stunden über 8 Std. hinaus.
+ *
+ * Anfahrt, Stunden und Abfahrt werden je Zeile auf die nächste Viertelstunde
+ * aufgerundet (Wunsch des Innendiensts, z.B. 0:05 -> 0,25 / 1:05 -> 1,25);
+ * Ü-Std. und Gesamtzeile rechnen mit diesen gerundeten Werten. von/bis
+ * bleiben die tatsächlichen Uhrzeiten, die Pause bleibt ungerundet.
  *
  * Noch laufende Einträge (ohne Endzeit) und Pausen werden nicht als
  * Arbeitszeit gezählt.
@@ -98,7 +111,9 @@ export function buildTimesheetRows(
       }
     }
 
-    const workMinutes = work.reduce((total, entry) => total + (entry.durationMinutes ?? 0), 0);
+    outboundMinutes = roundUpToQuarterHour(outboundMinutes);
+    returnMinutes = roundUpToQuarterHour(returnMinutes);
+    const workMinutes = roundUpToQuarterHour(work.reduce((total, entry) => total + (entry.durationMinutes ?? 0), 0));
     const starts = work.map((entry) => entry.startTime).filter((time): time is string => !!time).sort();
     const ends = work.map((entry) => entry.endTime).filter((time): time is string => !!time).sort();
     const from = starts[0] ?? '';

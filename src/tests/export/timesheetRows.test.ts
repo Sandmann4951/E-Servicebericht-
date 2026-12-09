@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimesheetRows, formatDecimalHours } from '../../lib/export/timesheetRows';
+import { buildTimesheetRows, formatDecimalHours, roundUpToQuarterHour } from '../../lib/export/timesheetRows';
 import type { TimeEntry } from '../../lib/db/types';
 import { computeDurationMinutes } from '../../lib/utils/date';
 
@@ -95,5 +95,28 @@ describe('buildTimesheetRows', () => {
     ]);
     expect(totals.hours).toBe('6,00');
     expect(totals.outboundKm).toBe('0');
+  });
+
+  it('rundet Anfahrt, Stunden und Abfahrt je Tag auf die nächste Viertelstunde auf, Summen aus den gerundeten Werten', () => {
+    const entries = [
+      entry('2026-10-19', '07:00', '07:05', { isTravel: true, kilometers: 5 }),
+      entry('2026-10-19', '07:05', '08:10'),
+      entry('2026-10-19', '08:10', '08:31', { isTravel: true, kilometers: 5 }),
+      entry('2026-10-20', '08:00', '16:01')
+    ];
+    const { rows, totals } = buildTimesheetRows(entries, [], 'X');
+    // 5 min -> 0,25 / 1:05 -> 1,25 / 21 min -> 0,50
+    expect([rows[0].outboundTravel, rows[0].hours, rows[0].returnTravel]).toEqual(['0,25', '1,25', '0,50']);
+    expect([rows[0].from, rows[0].to]).toEqual(['07:05', '08:10']);
+    // 8:01 -> 8,25 Std., Ü-Std. aus dem gerundeten Wert
+    expect([rows[1].hours, rows[1].overtime]).toEqual(['8,25', '0,25']);
+    expect(totals.hours).toBe('9,50');
+    expect(totals.overtime).toBe('0,25');
+  });
+});
+
+describe('roundUpToQuarterHour', () => {
+  it('rundet auf volle Viertelstunden auf, glatte Werte bleiben', () => {
+    expect([0, 1, 5, 15, 16, 60, 65, 75, 89].map(roundUpToQuarterHour)).toEqual([0, 15, 15, 15, 30, 60, 75, 75, 90]);
   });
 });
